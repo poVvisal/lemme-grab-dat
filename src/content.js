@@ -1,5 +1,5 @@
 /**
- * Telegram Media Downloader v2.01 (Standalone MV3 Extension)
+ * Telegram Media Downloader by KingCzin
  * Based on Neet-Nestor/Telegram-Media-Downloader v2.01 by Nestor Qin
  * https://github.com/Neet-Nestor/Telegram-Media-Downloader
  * License: GNU GPLv3
