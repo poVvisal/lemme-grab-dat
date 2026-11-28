@@ -96,7 +96,12 @@ lemme-grab-dat/
 
 ## Releases
 
-Pushing a version tag (e.g., `git tag v2.01.0 && git push origin v2.01.0`) triggers the GitHub Actions workflow in `.github/workflows/release.yml`, which builds, verifies, and attaches both the Chrome `.zip` and Firefox `.xpi` packages to a GitHub Release automatically.
+GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)) automatically syntax-checks, builds, verifies, and publishes both the Chrome `.zip`, Firefox `.xpi`, and `SHA256SUMS.txt`:
+
+- **Push to `main`**: Automatically builds and creates/updates the GitHub Release for `v<version>` (read from `manifests/base.json`). Bump `"version"` in `manifests/base.json` before pushing to cut a new versioned release.
+- **Push a `v*` tag** (e.g., `git tag v2.02.0 && git push origin v2.02.0`): Builds and publishes a release under that tag.
+- **Manual run (`workflow_dispatch`)**: Trigger directly from the **Actions** tab (with optional tag override and pre-release toggle).
+- **Pull requests**: Runs syntax checks, build, and archive verification and uploads downloadable build artifacts without publishing a release.
 
 ## License & Credits
 
