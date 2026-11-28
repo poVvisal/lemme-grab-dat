@@ -86,15 +86,26 @@ jobs:
 
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: "lemme-grab-dat ${{ steps.meta.outputs.tag }}"
-          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
-          generate_release_notes: true
-          make_latest: ${{ !(github.event_name == 'workflow_dispatch' && inputs.prerelease) }}
-          files: |
-            dist/*.zip
-            dist/*.xpi
-            dist/SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          IS_PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Updating existing release $TAG..."
+            gh release upload "$TAG" dist/*.zip dist/*.xpi dist/SHA256SUMS.txt --clobber
+          else
+            echo "Creating new release $TAG at $GITHUB_SHA..."
+            EXTRA_ARGS=()
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              EXTRA_ARGS+=(--prerelease)
+            else
+              EXTRA_ARGS+=(--latest)
+            fi
+            gh release create "$TAG" \
+              dist/*.zip dist/*.xpi dist/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" \
+              --title "lemme-grab-dat $TAG" \
+              --generate-notes \
+              "${EXTRA_ARGS[@]}"
+          fi
