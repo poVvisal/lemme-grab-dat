@@ -14,9 +14,9 @@ If Telegram opens on `/a/` or root `/`, click the extension icon in your toolbar
 - **Media Viewer Downloads**: Open photos, videos, stories, or pinned audio and click either the top-right viewer download button or the bottom video player download button.
 - **Bubble Context Menu ("Download")**: Right-click any photo, video, voice note, audio, or document bubble in restricted chats (including individual items inside multi-media albums) and click **Download**. Automatically stays hidden when Telegram's native Download option is already available.
 - **Batch Selection ("D/L")**: Select multiple messages in WebK and click **D/L** in the selection toolbar to queue all selected media items directly into your downloads folder (text-only messages are skipped cleanly).
-- **Unified Progress Panel**: Tracks viewer, context menu, and batch downloads in one draggable floating Downloads card with up to 2 concurrent downloads, live speed/progress readouts, and per-task Cancel / Retry controls (remembers position across reloads; double-click header to reset).
-- **Extension Popup Card**: Click the toolbar icon anytime for quick instructions, light/dark theme toggle, live WebK tab status, and a 1-click **`/a/` → `/k/`** switch button.
-- **Minimal Permissions & Footprint**: Requests only `activeTab` (solely to read the active tab URL when clicked and redirect `/a/` → `/k/`), with **zero `host_permissions`**, **zero background service worker**, `data_collection_permissions: ["none"]` on Firefox, and native CSP-safe injection.
+- **Unified Editorial Progress Card**: Tracks viewer, context menu, and batch downloads in one draggable floating Downloads card styled to match the editorial popup card — with live percentage progress, speed/size readouts, up to 2 concurrent downloads, `CLEAR` done action, per-task Cancel / Retry controls, and a synced `LIGHT` / `DARK` theme toggle (remembers position across reloads; double-click header to reset).
+- **Synced Light & Dark Editorial Theme**: Toggling `LIGHT` / `DARK` in either the toolbar popup or the floating Downloads card immediately updates the popup, the Downloads card, and the high-contrast `D/L` selection button together.
+- **Minimal Permissions & Footprint**: Requests only `activeTab` (to read the active tab URL when clicked and redirect `/a/` → `/k/`) and `storage` (to sync your `LIGHT` / `DARK` theme preference across the popup and Telegram tabs), with **zero `host_permissions`**, **zero background service worker**, `data_collection_permissions: ["none"]` on Firefox, and native CSP-safe injection.
 
 ## Build from Source
 
@@ -73,11 +73,12 @@ You can either download prebuilt `.zip` / `.xpi` files from **GitHub Releases** 
 ```text
 lemme-grab-dat/
 ├── src/                         # Shared cross-browser extension source
-│   ├── content.js               # Core downloader, media viewer buttons & progress UI
-│   ├── webk-batch.js            # WebK bubble context menu & batch selection ("D/L")
-│   ├── popup.html               # Toolbar popup UI
-│   ├── popup.js                 # Cross-browser popup logic (browser ?? chrome)
-│   ├── styles.css               # Unified floating panel & button styles
+│   ├── theme-bridge.js          # Isolated-world light/dark theme sync bridge
+│   ├── content.js               # Core downloader, media viewer buttons & editorial progress card
+│   ├── webk-batch.js            # WebK bubble context menu, batch "D/L" & live progress hooks
+│   ├── popup.html               # Editorial toolbar popup UI
+│   ├── popup.js                 # Cross-browser popup logic (browser ?? chrome + storage sync)
+│   ├── styles.css               # Editorial Downloads card & D/L button styles
 │   └── icons/                   # Extension icons (16, 48, 128px)
 ├── manifests/
 │   ├── base.json                # Shared Manifest V3 configuration

@@ -14,10 +14,11 @@
 
   const MESSAGES = {
     downloads: "Downloads", downloadsCount: "Downloads ({count})", mediaDownloads: "Media downloads",
-    download: "Download", loadingMedia: "Media is loading", hide: "Hide", show: "Show",
+    download: "Download", loadingMedia: "Media is loading", hide: "Hide", show: "Show", clear: "Clear",
+    statusActive: "Active \u00b7 {count}", statusIdle: "Done \u00b7 {count}", statusFailed: "Failed \u00b7 {count}",
     dismiss: "Dismiss download", progress: "Download progress", cancel: "Cancel", retry: "Retry",
     preparing: "Preparing", queued: "Queued", downloading: "Downloading", saving: "Saving",
-    completed: "Completed", handedOff: "Sent to browser", failed: "Failed", cancelled: "Cancelled",
+    completed: "Completed", handedOff: "Saved", failed: "Failed", cancelled: "Cancelled",
     rate: "{speed}/s", video: "video", audio: "audio", image: "image", unknownType: "an unknown file type",
     errorHttp: "Download request failed (HTTP {status})",
     errorMime: "Expected {kind}, received {mime}",
@@ -149,6 +150,10 @@
       }
       let expectedSize;
       let totalSize;
+      const hintTotal =
+        typeof options.expectedTotal === "number" && Number.isFinite(options.expectedTotal) && options.expectedTotal > 0
+          ? options.expectedTotal
+          : null;
       if (res.status === 206) {
         const match = res.headers.get("Content-Range")?.match(contentRangeRegex);
         if (!match) throw downloadError("errorRangeMissing");
@@ -178,7 +183,8 @@
       }, { once: true });
       const chunks = [];
       let received = 0;
-      options.onProgress?.(offset, totalSize ?? null);
+      const progressTotal = totalSize ?? hintTotal;
+      options.onProgress?.(offset, progressTotal);
       while (true) {
         checkAborted();
         const { value, done } = await reader.read();
@@ -195,7 +201,8 @@
         else chunks.push(value);
         checkAborted();
         resetTimeout();
-        options.onProgress?.(offset + received, totalSize ?? null);
+        const liveTotal = progressTotal !== null ? Math.max(progressTotal, offset + received) : null;
+        options.onProgress?.(offset + received, liveTotal);
       }
       if (!received || (expectedSize !== undefined && received !== expectedSize)) {
         throw downloadError("errorIncomplete");
@@ -422,12 +429,48 @@
   const updateTaskPanel = () => {
     const panel = document.getElementById("tel-downloader-progress-bar-container");
     if (!panel) return;
-    panel.hidden = !panel.querySelector(".tel-task");
-    panel.querySelector(".tel-panel-title").textContent = activeDownloads.size
-      ? t("downloadsCount", { count: integerFormat.format(activeDownloads.size) }) : t("downloads");
+    const taskCards = panel.querySelectorAll(".tel-task");
+    panel.hidden = taskCards.length === 0;
+    const statusEl = panel.querySelector(".tel-panel-status");
+    const clearBtn = panel.querySelector(".tel-panel-clear");
+    let finishedCount = 0;
+    let failedCount = 0;
+    for (const task of downloadTasks.values()) {
+      if (!document.getElementById("tel-downloader-progress-" + task.id)) continue;
+      if (task.finished) finishedCount++;
+      if (task.state === "failed") failedCount++;
+    }
+    if (statusEl) {
+      if (activeDownloads.size > 0) {
+        statusEl.dataset.state = "active";
+        statusEl.textContent = t("statusActive", { count: integerFormat.format(activeDownloads.size) });
+      } else if (failedCount > 0) {
+        statusEl.dataset.state = "error";
+        statusEl.textContent = t("statusFailed", { count: integerFormat.format(failedCount) });
+      } else {
+        statusEl.dataset.state = "neutral";
+        statusEl.textContent = t("statusIdle", { count: integerFormat.format(taskCards.length) });
+      }
+    }
+    if (clearBtn) {
+      clearBtn.hidden = finishedCount === 0;
+    }
+    const titleEl = panel.querySelector(".tel-panel-title");
+    if (titleEl) {
+      titleEl.textContent = t("downloads");
+    }
     if (!panel.hidden) {
       applySavedPanelPosition();
     }
+  };
+  const clearFinishedTasks = () => {
+    for (const task of Array.from(downloadTasks.values())) {
+      if (task.finished) {
+        document.getElementById("tel-downloader-progress-" + task.id)?.remove();
+        downloadTasks.delete(task.id);
+      }
+    }
+    updateTaskPanel();
   };
   const dismissTask = (task) => {
     document.getElementById("tel-downloader-progress-" + task.id)?.remove();
@@ -457,8 +500,9 @@
       card.innerHTML = `
         <div class="tel-task-heading"><p class="filename" dir="auto"></p><button type="button" data-action="dismiss">&times;</button></div>
         <span class="tel-task-state" role="status" aria-live="polite"></span>
-        <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div></div><p></p></div>
-        <p class="tel-task-details"></p><p class="tel-task-error"></p>
+        <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+        <div class="tel-task-meta"><span class="tel-task-progress-label"></span><span class="tel-task-details"></span></div>
+        <p class="tel-task-error"></p>
         <div class="tel-task-actions"><button type="button" data-action="cancel"></button><button type="button" data-action="retry" hidden></button></div>`;
       card.querySelector('[data-action="dismiss"]').onclick = () => dismissTask(task);
       card.querySelector('[data-action="cancel"]').onclick = () => {
@@ -492,17 +536,29 @@
     const progress = card.querySelector(".progress");
     progress.setAttribute("aria-label", t("progress"));
     card.querySelector('[data-action="dismiss"]').setAttribute("aria-label", t("dismiss"));
-    const percent = task.total ? Math.min(100, Math.floor(task.received * 100 / task.total)) : null;
+    const isDone = task.state === "completed" || task.state === "handedOff";
+    const percent = isDone
+      ? 100
+      : task.total && task.total > 0
+        ? Math.min(100, Math.floor((task.received * 100) / task.total))
+        : null;
     progress.classList.toggle("tel-indeterminate", task.state === "downloading" && percent === null);
     if (percent === null) progress.removeAttribute("aria-valuenow");
     else progress.setAttribute("aria-valuenow", percent);
-    progress.setAttribute("aria-valuetext", label);
+    progress.setAttribute("aria-valuetext", percent !== null ? `${label} ${percent}%` : label);
     progress.querySelector("div").style.width = (percent ?? 0) + "%";
-    progress.querySelector("p").textContent = task.state === "downloading" && percent !== null ? `${integerFormat.format(percent)}%` : label;
+    const progressLabel = card.querySelector(".tel-task-progress-label");
+    if (percent !== null && (task.state === "downloading" || task.state === "saving" || isDone)) {
+      progressLabel.textContent = `${label} \u00b7 ${integerFormat.format(percent)}%`;
+    } else {
+      progressLabel.textContent = label;
+    }
     const speed = task.received / Math.max((performance.now() - task.startedAt) / 1000, 0.1);
+    const sizeText = task.received || task.total !== null
+      ? formatBytes(task.received) + (task.total !== null ? ` / ${formatBytes(task.total)}` : "")
+      : "";
     card.querySelector(".tel-task-details").textContent =
-      formatBytes(task.received) + (task.total !== null ? ` / ${formatBytes(task.total)}` : "") +
-      (task.state === "downloading" && task.received ? ` · ${t("rate", { speed: formatBytes(speed) })}` : "");
+      sizeText + (task.state === "downloading" && task.received ? ` \u00b7 ${t("rate", { speed: formatBytes(speed) })}` : "");
     const error = card.querySelector(".tel-task-error");
     error.textContent = formatDownloadError(task.error);
     error.hidden = !task.error;
@@ -513,6 +569,8 @@
     const retry = card.querySelector('[data-action="retry"]');
     retry.textContent = t("retry");
     retry.hidden = !["failed", "cancelled"].includes(task.state);
+    const actions = card.querySelector(".tel-task-actions");
+    actions.hidden = cancel.hidden && retry.hidden;
     task.renderedAt = performance.now();
     task.renderedBytes = task.received;
     updateTaskPanel();
@@ -543,8 +601,11 @@
       }
       if (typeof size === "number" && Number.isFinite(size) && size > 0) {
         task.total = size;
-      } else if (size === null || size === undefined || size === 0) {
+      } else if (size === null && task.total === null) {
         task.total = null;
+      }
+      if (task.total !== null && task.received > task.total) {
+        task.total = task.received;
       }
       if ((!task.renderedBytes && task.received) || performance.now() - task.renderedAt >= 100 ||
           (task.total !== null && task.received >= task.total)) {
@@ -608,6 +669,7 @@
           signal: task.controller.signal,
           write: writable ? (chunk) => writable.write(chunk) : undefined,
           onProgress: reportProgress,
+          expectedTotal: task.total,
         });
         checkCancelled();
         if (!writable) parts.push(part.blob);
@@ -660,10 +722,13 @@
       return existing.promise;
     }
     trimFinishedTasks();
+    const metadata = getMediaMetadata(url);
+    const metaSize = Number(metadata?.size);
+    const initialTotal = Number.isFinite(metaSize) && metaSize > 0 ? metaSize : null;
     const task = {
       id: Math.random().toString(36).slice(2) + Date.now().toString(36),
-      key, url, kind, fileName: getDownloadFileName(url, getMediaMetadata(url)?.mimeType, kind),
-      state: "preparing", received: 0, total: null, controller: new AbortController(),
+      key, url, kind, fileName: getDownloadFileName(url, metadata?.mimeType, kind),
+      state: "preparing", received: 0, total: initialTotal, controller: new AbortController(),
       startedAt: performance.now(), renderedAt: 0, renderedBytes: 0, running: false, finished: false,
     };
     task.promise = new Promise((resolve) => { task.resolve = resolve; });
@@ -693,7 +758,7 @@
     }
     return task.promise;
   };
-  const enqueueCustomTask = ({ key, fileName, executor } = {}) => {
+  const enqueueCustomTask = ({ key, fileName, initialTotal = null, executor } = {}) => {
     if (typeof executor !== "function") {
       return Promise.resolve({ state: "failed", fileName: sanitizeFileName(fileName), received: 0 });
     }
@@ -709,6 +774,10 @@
     }
     trimFinishedTasks();
     const safeFileName = sanitizeFileName(fileName) || `telegram_${Date.now()}.bin`;
+    const validInitialTotal =
+      typeof initialTotal === "number" && Number.isFinite(initialTotal) && initialTotal > 0
+        ? initialTotal
+        : null;
     const task = {
       id: Math.random().toString(36).slice(2) + Date.now().toString(36),
       key: taskKey,
@@ -717,7 +786,7 @@
       retry: null,
       state: "queued",
       received: 0,
-      total: null,
+      total: validInitialTotal,
       controller: new AbortController(),
       startedAt: performance.now(),
       renderedAt: 0,
@@ -725,7 +794,13 @@
       running: false,
       finished: false,
     };
-    task.retry = () => enqueueCustomTask({ key: taskKey, fileName: task.fileName || safeFileName, executor });
+    task.retry = () =>
+      enqueueCustomTask({
+        key: taskKey,
+        fileName: task.fileName || safeFileName,
+        initialTotal: task.total ?? validInitialTotal,
+        executor,
+      });
     task.promise = new Promise((resolve) => { task.resolve = resolve; });
     downloadTasks.set(task.id, task);
     activeDownloads.set(taskKey, task);
@@ -757,11 +832,52 @@
     return url ? { url, kind: element.audio.tagName === "AUDIO" ? "audio" : "video" } : null;
   };
 
+  const getActiveWebKMediaAspecter = (viewer) => {
+    if (!viewer) return null;
+    const direct =
+      viewer.querySelector(".media-viewer-mover.active .media-viewer-aspecter") ||
+      viewer.querySelector(".media-viewer-mover.is-visible .media-viewer-aspecter") ||
+      viewer.querySelector(".media-viewer-aspecter.active");
+    if (direct && direct.isConnected) return direct;
+
+    const candidates = Array.from(
+      viewer.querySelectorAll(".media-viewer-movers .media-viewer-aspecter, .media-viewer-aspecter")
+    );
+    if (candidates.length <= 1) return candidates[0] || null;
+
+    const cx = window.innerWidth / 2;
+    const cy = window.innerHeight / 2;
+    let best = null;
+    let bestScore = Infinity;
+
+    for (const candidate of candidates) {
+      const rect = candidate.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const style = getComputedStyle(candidate);
+      if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") continue;
+      const mover = candidate.closest(".media-viewer-mover");
+      if (mover) {
+        const moverStyle = getComputedStyle(mover);
+        if (moverStyle.display === "none" || moverStyle.visibility === "hidden" || moverStyle.opacity === "0") continue;
+      }
+      const dx = (rect.left + rect.width / 2) - cx;
+      const dy = (rect.top + rect.height / 2) - cy;
+      const hasMedia = Boolean(candidate.querySelector("video, .ckin__player, img"));
+      const score = Math.hypot(dx, dy) - (hasMedia ? 10 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = candidate;
+      }
+    }
+
+    return best || candidates[0] || null;
+  };
+
   const getWebKImageSource = (mediaAspecter) => {
     if (!mediaAspecter) return "";
     const thumbnailUrl = getMediaSource(mediaAspecter.querySelector("img.thumbnail"));
-    if (thumbnailUrl) return thumbnailUrl;
-    let fallbackUrl = "";
+    if (thumbnailUrl && !thumbnailUrl.startsWith("data:")) return thumbnailUrl;
+    let fallbackUrl = thumbnailUrl || "";
     for (const img of mediaAspecter.querySelectorAll("img")) {
       const url = getMediaSource(img);
       if (!url) continue;
@@ -771,15 +887,38 @@
     return fallbackUrl;
   };
 
+  const tryWebKMediaViewerFallback = () => {
+    const fallback = window[Symbol.for("tel-downloader:webk-fallback")];
+    if (typeof fallback?.downloadActiveMediaViewer === "function") {
+      return Boolean(fallback.downloadActiveMediaViewer());
+    }
+    return false;
+  };
+
   const downloadCurrentWebKMedia = () => {
     // The toolbar can outlive its media node. Resolve active media at click time.
     const viewer = document.querySelector(".media-viewer-whole");
     if (!viewer) return;
-    const media = viewer.querySelector(".media-viewer-movers .media-viewer-aspecter");
-    const videoUrl = getMediaSource(media?.querySelector("video"));
+    const media = getActiveWebKMediaAspecter(viewer);
+    const videoEl = media?.querySelector("video");
+    const videoUrl = getMediaSource(videoEl);
+    if (videoUrl) {
+      tel_download_video(videoUrl);
+      return;
+    }
+    const isVideoSlide = Boolean(videoEl || media?.querySelector(".ckin__player"));
+    if (isVideoSlide) {
+      // Video hasn't populated a direct src yet — fall back to WebK's appDownloadManager
+      // instead of mistakenly saving the blurred poster image.
+      if (tryWebKMediaViewerFallback()) return;
+    }
     const imageUrl = getWebKImageSource(media);
-    if (videoUrl) tel_download_video(videoUrl);
-    else if (imageUrl) tel_download_image(imageUrl);
+    if (imageUrl && !imageUrl.startsWith("data:")) {
+      tel_download_image(imageUrl);
+      return;
+    }
+    if (tryWebKMediaViewerFallback()) return;
+    if (imageUrl) tel_download_image(imageUrl);
   };
 
   logger.info("Initialized");
@@ -926,9 +1065,7 @@
     // All media opened are located in .media-viewer-movers > .media-viewer-aspecter
     const mediaContainer = document.querySelector(".media-viewer-whole");
     if (!mediaContainer) return;
-    const mediaAspecter = mediaContainer.querySelector(
-      ".media-viewer-movers .media-viewer-aspecter"
-    );
+    const mediaAspecter = getActiveWebKMediaAspecter(mediaContainer);
     const mediaButtons = mediaContainer.querySelector(
       ".media-viewer-topbar .media-viewer-buttons"
     );
@@ -946,8 +1083,12 @@
     const ckinPlayer = mediaAspecter.querySelector(".ckin__player");
     const hasVideo = Boolean(ckinPlayer || mediaAspecter.querySelector("video"));
     const hasImage = Boolean(getWebKImageSource(mediaAspecter));
+    const hasPendingMedia = Boolean(
+      mediaAspecter.querySelector("img, video, canvas") ||
+      window.appMediaViewer?.target?.mid
+    );
 
-    if (hasVideo || hasImage) {
+    if (hasVideo || hasImage || hasPendingMedia) {
       if (!mediaButtons.querySelector("button.tel-download")) {
         const downloadButton = document.createElement("button");
         downloadButton.className = "btn-icon tgico-download tel-download";
@@ -989,10 +1130,15 @@
   panel.hidden = true;
   panel.innerHTML = `
     <div class="tel-panel-heading">
-      <strong class="tel-panel-title"></strong>
-      <div class="tel-panel-tools">
-        <button class="tel-panel-toggle" type="button" aria-expanded="true" aria-controls="tel-task-list"></button>
+      <div class="tel-panel-meta">
+        <span class="tel-panel-status" data-state="neutral"></span>
+        <div class="tel-panel-tools">
+          <button class="tel-panel-theme" type="button"></button>
+          <button class="tel-panel-clear" type="button" hidden></button>
+          <button class="tel-panel-toggle" type="button" aria-expanded="true" aria-controls="tel-task-list"></button>
+        </div>
       </div>
+      <h2 class="tel-panel-title"></h2>
     </div>
     <div id="tel-task-list" class="tel-task-list"></div>`;
   const panelHeading = panel.querySelector(".tel-panel-heading");
@@ -1081,6 +1227,39 @@
     if (isInteractiveDragTarget(event.target)) return;
     resetPanelPosition();
   });
+
+  const getCurrentTheme = () => {
+    const attr = document.documentElement.dataset.tmdTheme;
+    if (attr === "light" || attr === "dark") return attr;
+    if (document.documentElement.classList.contains("night") ||
+        document.documentElement.classList.contains("theme-dark")) {
+      return "dark";
+    }
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  };
+
+  const panelThemeBtn = panel.querySelector(".tel-panel-theme");
+  const syncPanelThemeLabel = (theme = getCurrentTheme()) => {
+    if (!panelThemeBtn) return;
+    const next = theme === "dark" ? "light" : "dark";
+    panelThemeBtn.textContent = next;
+    panelThemeBtn.setAttribute("aria-label", `Switch to ${next} mode`);
+  };
+  syncPanelThemeLabel();
+  panelThemeBtn.onclick = () => {
+    const next = getCurrentTheme() === "dark" ? "light" : "dark";
+    document.documentElement.dataset.tmdTheme = next;
+    syncPanelThemeLabel(next);
+    window.dispatchEvent(new CustomEvent("tmd:set-theme", { detail: { theme: next } }));
+  };
+  window.addEventListener("tmd:theme-changed", (event) => {
+    const next = event?.detail?.theme;
+    syncPanelThemeLabel(next === "light" || next === "dark" ? next : getCurrentTheme());
+  });
+
+  const panelClearBtn = panel.querySelector(".tel-panel-clear");
+  panelClearBtn.textContent = t("clear");
+  panelClearBtn.onclick = () => clearFinishedTasks();
 
   const panelToggle = panel.querySelector(".tel-panel-toggle");
   panelToggle.textContent = t("hide");

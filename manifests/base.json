@@ -4,7 +4,8 @@
   "version": "2.01.0",
   "description": "Download restricted and unrestricted media on Telegram WebK (https://web.telegram.org/k/), including media viewer, bubble context menu, and batch selection downloads.",
   "permissions": [
-    "activeTab"
+    "activeTab",
+    "storage"
   ],
   "action": {
     "default_title": "Telegram Media Downloader",
@@ -21,6 +22,19 @@
     "128": "icons/icon128.png"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "https://web.telegram.org/*",
+        "https://webk.telegram.org/*",
+        "https://webz.telegram.org/*"
+      ],
+      "js": [
+        "theme-bridge.js"
+      ],
+      "world": "ISOLATED",
+      "run_at": "document_start",
+      "all_frames": false
+    },
     {
       "matches": [
         "https://web.telegram.org/*",

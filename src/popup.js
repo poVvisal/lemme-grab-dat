@@ -2,26 +2,35 @@
   "use strict";
 
   const WEBK = "https://web.telegram.org/k/";
-  const KEY = "tmd_popup_theme";
+  const LOCAL_KEY = "tmd_popup_theme";
+  const STORAGE_KEY = "tmd_theme";
   const api = globalThis.browser ?? globalThis.chrome;
   const root = document.documentElement;
 
+  const isValidTheme = (t) => t === "light" || t === "dark";
+
   const setTheme = (t) => {
-    root.dataset.theme = t;
+    const resolved = isValidTheme(t) ? t : "light";
+    root.dataset.theme = resolved;
     const btn = document.getElementById("theme-toggle");
     if (btn) {
-      const next = t === "dark" ? "light" : "dark";
+      const next = resolved === "dark" ? "light" : "dark";
       btn.textContent = next;
       btn.setAttribute("aria-label", `Switch to ${next} mode`);
     }
   };
 
   let saved = null;
-  try { saved = localStorage.getItem(KEY); } catch {}
-  const initial = saved === "light" || saved === "dark"
+  try { saved = localStorage.getItem(LOCAL_KEY); } catch {}
+  const initial = isValidTheme(saved)
     ? saved
     : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   root.dataset.theme = initial;
+
+  const persistTheme = (theme) => {
+    try { localStorage.setItem(LOCAL_KEY, theme); } catch {}
+    try { api?.storage?.local?.set({ [STORAGE_KEY]: theme })?.catch?.(() => {}); } catch {}
+  };
 
   const getMode = (raw) => {
     try {
@@ -35,10 +44,34 @@
 
   document.addEventListener("DOMContentLoaded", async () => {
     setTheme(root.dataset.theme);
+
+    // Sync with shared extension storage (keeps popup & Telegram tab identical).
+    try {
+      const stored = await api?.storage?.local?.get(STORAGE_KEY);
+      if (isValidTheme(stored?.[STORAGE_KEY])) {
+        if (stored[STORAGE_KEY] !== root.dataset.theme) {
+          try { localStorage.setItem(LOCAL_KEY, stored[STORAGE_KEY]); } catch {}
+          setTheme(stored[STORAGE_KEY]);
+        }
+      } else if (isValidTheme(saved)) {
+        // Migrate existing popup preference into shared extension storage.
+        api?.storage?.local?.set({ [STORAGE_KEY]: saved })?.catch?.(() => {});
+      }
+    } catch {}
+
+    api?.storage?.onChanged?.addListener((changes, areaName) => {
+      if (areaName !== "local" || !changes?.[STORAGE_KEY]) return;
+      const next = changes[STORAGE_KEY].newValue;
+      if (isValidTheme(next)) {
+        try { localStorage.setItem(LOCAL_KEY, next); } catch {}
+        setTheme(next);
+      }
+    });
+
     document.getElementById("theme-toggle").addEventListener("click", () => {
       const next = root.dataset.theme === "dark" ? "light" : "dark";
-      try { localStorage.setItem(KEY, next); } catch {}
       setTheme(next);
+      persistTheme(next);
     });
 
     const tab = (await api?.tabs?.query({ active: true, currentWindow: true }).catch(() => []))?.[0];

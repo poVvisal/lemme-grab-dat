@@ -1,110 +1,468 @@
-#tel-downloader-progress-bar-container {
-  --tel-bg: #fff; --tel-fg: #202b36; --tel-muted: #556472; --tel-line: #d9e1e8;
-  --tel-track: #e9eef3; --tel-accent: #1967b3; --tel-error: #b42318;
-  box-sizing: border-box; position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
-  width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 24px); z-index: 2147483646;
-  background: var(--tel-bg); color: var(--tel-fg); border: 1px solid var(--tel-line); border-radius: 12px;
-  box-shadow: 0 6px 28px #0003; font: 13px/1.4 system-ui, sans-serif; overflow: hidden;
-  display: flex; flex-direction: column; text-align: start;
-}
-html.night #tel-downloader-progress-bar-container, html.theme-dark #tel-downloader-progress-bar-container {
-  --tel-bg: #202a35; --tel-fg: #f2f5f8; --tel-muted: #b0bdca; --tel-line: #455361;
-  --tel-track: #394754; --tel-accent: #73b7ff; --tel-error: #ff9f97;
-}
-#tel-downloader-progress-bar-container [hidden], #tel-downloader-progress-bar-container[hidden] { display: none !important; }
-#tel-downloader-progress-bar-container * { box-sizing: border-box; }
-#tel-downloader-progress-bar-container p { margin: 0; }
-#tel-downloader-progress-bar-container .tel-panel-heading, #tel-downloader-progress-bar-container .tel-task-heading {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-}
-#tel-downloader-progress-bar-container .tel-panel-heading { padding: 10px 12px; flex-shrink: 0; cursor: grab; user-select: none; touch-action: none; }
-#tel-downloader-progress-bar-container.tel-dragging { user-select: none; }
-#tel-downloader-progress-bar-container.tel-dragging .tel-panel-heading { cursor: grabbing; }
-#tel-downloader-progress-bar-container .tel-panel-heading button { cursor: pointer; }
-#tel-downloader-progress-bar-container .tel-panel-title { min-width: 0; overflow-wrap: anywhere; }
-#tel-downloader-progress-bar-container .tel-panel-tools { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
-#tel-downloader-progress-bar-container .tel-task-list { min-height: 0; overflow-y: auto; max-height: 440px; overscroll-behavior: contain; }
-#tel-downloader-progress-bar-container .tel-task { padding: 12px; border-top: 1px solid var(--tel-line); }
-#tel-downloader-progress-bar-container .filename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-#tel-downloader-progress-bar-container button {
-  appearance: none; background: transparent; color: var(--tel-accent); border: 1px solid transparent;
-  font: inherit; border-radius: 6px; padding: 5px 8px; min-height: 32px; cursor: pointer; flex-shrink: 0;
-}
-#tel-downloader-progress-bar-container button:hover { background: var(--tel-track); }
-#tel-downloader-progress-bar-container button:focus-visible, #tel-downloader-progress-bar-container .tel-task:focus-visible { outline: 2px solid var(--tel-accent); outline-offset: -2px; }
-#tel-downloader-progress-bar-container button:disabled { opacity: .5; cursor: default; }
-#tel-downloader-progress-bar-container [data-action="dismiss"] { color: var(--tel-muted); font-size: 20px; }
-#tel-downloader-progress-bar-container .progress { position: relative; min-height: 24px; margin: 8px 0; background: var(--tel-track); border-radius: 6px; overflow: hidden; }
-#tel-downloader-progress-bar-container .progress > div { position: absolute; height: 100%; background: var(--tel-accent); opacity: .35; }
-#tel-downloader-progress-bar-container .progress > p { position: relative; text-align: center; line-height: 1.5; padding: 3px 8px; overflow-wrap: anywhere; color: var(--tel-fg); }
-#tel-downloader-progress-bar-container .tel-task-details { color: var(--tel-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-#tel-downloader-progress-bar-container .tel-task-error { color: var(--tel-error); margin-top: 8px; overflow-wrap: anywhere; }
-#tel-downloader-progress-bar-container .tel-task-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-top: 4px; }
-#tel-downloader-progress-bar-container .tel-task-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#tel-downloader-progress-bar-container [data-state="failed"] .progress > div { background: var(--tel-error); }
-#tel-downloader-progress-bar-container .tel-indeterminate > div { width: 35% !important; animation: tel-download-progress 1.4s infinite ease-in-out; }
-@keyframes tel-download-progress { from { left: -35%; } to { left: 100%; } }
-@media (prefers-reduced-motion: reduce) { #tel-downloader-progress-bar-container .tel-indeterminate > div { animation: none; left: 32%; } }
+/* ==========================================================================
+   Editorial Theme Tokens (mirrors popup.html light/dark palette)
+   Synced with extension popup via html[data-tmd-theme="light"|"dark"]
+   ========================================================================== */
 
-/* WebK selection bar batch "D/L" button */
+#tel-downloader-progress-bar-container,
 .tel-webk-batch-dl {
+  --tel-bg: #f6f3ec;
+  --tel-hover: #ede8dc;
+  --tel-rule: #ddd6c8;
+  --tel-rule-hi: #bdb3a0;
+  --tel-ink: #181614;
+  --tel-body: #49443d;
+  --tel-muted: #6e665c;
+  --tel-cta-bg: #181614;
+  --tel-cta-hi: #2d2925;
+  --tel-cta-fg: #f6f3ec;
+  --tel-dot: #756d62;
+  --tel-active: #2a6f4e;
+  --tel-warn: #9c5310;
+  --tel-error: #a63228;
+  --tel-shadow: 0 10px 30px rgba(24, 22, 20, 0.14), 0 1px 3px rgba(24, 22, 20, 0.08);
+  --tel-font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --tel-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --tel-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+html[data-tmd-theme="dark"] #tel-downloader-progress-bar-container,
+html[data-tmd-theme="dark"] .tel-webk-batch-dl,
+html:not([data-tmd-theme="light"]).night #tel-downloader-progress-bar-container,
+html:not([data-tmd-theme="light"]).night .tel-webk-batch-dl,
+html:not([data-tmd-theme="light"]).theme-dark #tel-downloader-progress-bar-container,
+html:not([data-tmd-theme="light"]).theme-dark .tel-webk-batch-dl {
+  --tel-bg: #141311;
+  --tel-hover: #1e1c19;
+  --tel-rule: #2b2823;
+  --tel-rule-hi: #4a443b;
+  --tel-ink: #efece4;
+  --tel-body: #c5beb1;
+  --tel-muted: #8c8478;
+  --tel-cta-bg: #efece4;
+  --tel-cta-hi: #ffffff;
+  --tel-cta-fg: #141311;
+  --tel-dot: #7d766b;
+  --tel-active: #67c192;
+  --tel-warn: #e3a44e;
+  --tel-error: #e57a6f;
+  --tel-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* ==========================================================================
+   Floating Editorial Downloads Card
+   ========================================================================== */
+
+#tel-downloader-progress-bar-container {
+  color-scheme: light;
+  box-sizing: border-box;
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(332px, calc(100vw - 24px));
+  max-height: calc(100vh - 28px);
+  z-index: 2147483646;
+  background: var(--tel-bg);
+  color: var(--tel-ink);
+  border: 1px solid var(--tel-rule-hi);
+  border-radius: 6px;
+  box-shadow: var(--tel-shadow);
+  font: 12.5px/1.45 var(--tel-font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  text-align: start;
+}
+
+html[data-tmd-theme="dark"] #tel-downloader-progress-bar-container,
+html:not([data-tmd-theme="light"]).night #tel-downloader-progress-bar-container,
+html:not([data-tmd-theme="light"]).theme-dark #tel-downloader-progress-bar-container {
+  color-scheme: dark;
+}
+
+#tel-downloader-progress-bar-container [hidden],
+#tel-downloader-progress-bar-container[hidden] {
+  display: none !important;
+}
+
+#tel-downloader-progress-bar-container * {
+  box-sizing: border-box;
+}
+
+#tel-downloader-progress-bar-container p {
+  margin: 0;
+}
+
+/* Header: mirrors popup.html meta bar + serif display title */
+#tel-downloader-progress-bar-container .tel-panel-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 16px 12px;
+  flex-shrink: 0;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+#tel-downloader-progress-bar-container.tel-dragging {
+  user-select: none;
+}
+
+#tel-downloader-progress-bar-container.tel-dragging .tel-panel-heading {
+  cursor: grabbing;
+}
+
+#tel-downloader-progress-bar-container .tel-panel-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font: 500 10px/1 var(--tel-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tel-muted);
+}
+
+#tel-downloader-progress-bar-container .tel-panel-status {
   display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#tel-downloader-progress-bar-container .tel-panel-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+#tel-downloader-progress-bar-container .tel-panel-status[data-state="neutral"]::before {
+  background: var(--tel-dot);
+}
+
+#tel-downloader-progress-bar-container .tel-panel-status[data-state="active"] {
+  color: var(--tel-active);
+}
+
+#tel-downloader-progress-bar-container .tel-panel-status[data-state="warn"] {
+  color: var(--tel-warn);
+}
+
+#tel-downloader-progress-bar-container .tel-panel-status[data-state="error"] {
+  color: var(--tel-error);
+}
+
+#tel-downloader-progress-bar-container .tel-panel-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+#tel-downloader-progress-bar-container .tel-panel-tools button {
+  appearance: none;
+  padding: 2px 0;
+  min-height: auto;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+#tel-downloader-progress-bar-container .tel-panel-tools button:hover {
+  background: none;
+  color: var(--tel-ink);
+  border-bottom-color: var(--tel-rule-hi);
+}
+
+#tel-downloader-progress-bar-container .tel-panel-title {
+  margin: 0;
+  font: 400 19px/1.15 var(--tel-font-serif);
+  letter-spacing: -0.018em;
+  color: var(--tel-ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Task List */
+#tel-downloader-progress-bar-container .tel-task-list {
+  min-height: 0;
+  overflow-y: auto;
+  max-height: 400px;
+  overscroll-behavior: contain;
+}
+
+#tel-downloader-progress-bar-container .tel-task {
+  padding: 12px 16px;
+  border-top: 1px solid var(--tel-rule);
+}
+
+#tel-downloader-progress-bar-container .tel-task-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#tel-downloader-progress-bar-container .filename {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--tel-ink);
+}
+
+#tel-downloader-progress-bar-container button {
+  appearance: none;
+  background: transparent;
+  color: var(--tel-ink);
+  border: 1px solid var(--tel-rule-hi);
+  border-radius: 3px;
+  font: 500 10.5px/1 var(--tel-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+#tel-downloader-progress-bar-container button:hover {
+  background: var(--tel-hover);
+  border-color: var(--tel-ink);
+}
+
+#tel-downloader-progress-bar-container button:focus-visible,
+#tel-downloader-progress-bar-container .tel-task:focus-visible {
+  outline: 1.5px solid var(--tel-ink);
+  outline-offset: 2px;
+}
+
+#tel-downloader-progress-bar-container button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#tel-downloader-progress-bar-container [data-action="dismiss"] {
+  border: 0;
+  padding: 2px 4px;
+  min-height: auto;
+  color: var(--tel-muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+#tel-downloader-progress-bar-container [data-action="dismiss"]:hover {
+  background: var(--tel-hover);
+  color: var(--tel-ink);
+}
+
+/* Precision Editorial Progress Bar */
+#tel-downloader-progress-bar-container .progress {
+  position: relative;
+  height: 4px;
+  margin: 9px 0 7px;
+  background: var(--tel-rule);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+#tel-downloader-progress-bar-container .progress > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: 0;
+  background: var(--tel-ink);
+  border-radius: 2px;
+  transition: width 0.14s linear, background-color 0.16s ease;
+}
+
+#tel-downloader-progress-bar-container [data-state="completed"] .progress > div,
+#tel-downloader-progress-bar-container [data-state="handedOff"] .progress > div {
+  background: var(--tel-active);
+}
+
+#tel-downloader-progress-bar-container [data-state="failed"] .progress > div {
+  background: var(--tel-error);
+}
+
+#tel-downloader-progress-bar-container [data-state="cancelled"] .progress > div {
+  background: var(--tel-warn);
+}
+
+#tel-downloader-progress-bar-container .tel-indeterminate > div {
+  width: 34% !important;
+  transition: none;
+  animation: tel-download-progress 1.35s infinite ease-in-out;
+}
+
+@keyframes tel-download-progress {
+  from { left: -34%; }
+  to { left: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #tel-downloader-progress-bar-container .tel-indeterminate > div {
+    animation: none;
+    left: 33%;
+  }
+}
+
+/* Progress Meta Row (left: STATUS · 64%, right: 2.4 MB / 3.8 MB · 1.9 MB/s) */
+#tel-downloader-progress-bar-container .tel-task-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font: 500 10.5px/1.35 var(--tel-font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--tel-muted);
+}
+
+#tel-downloader-progress-bar-container .tel-task-progress-label {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tel-body);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#tel-downloader-progress-bar-container [data-state="downloading"] .tel-task-progress-label,
+#tel-downloader-progress-bar-container [data-state="saving"] .tel-task-progress-label {
+  color: var(--tel-ink);
+}
+
+#tel-downloader-progress-bar-container [data-state="completed"] .tel-task-progress-label,
+#tel-downloader-progress-bar-container [data-state="handedOff"] .tel-task-progress-label {
+  color: var(--tel-active);
+}
+
+#tel-downloader-progress-bar-container [data-state="failed"] .tel-task-progress-label {
+  color: var(--tel-error);
+}
+
+#tel-downloader-progress-bar-container [data-state="cancelled"] .tel-task-progress-label {
+  color: var(--tel-warn);
+}
+
+#tel-downloader-progress-bar-container .tel-task-details {
+  color: var(--tel-muted);
+  text-align: end;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#tel-downloader-progress-bar-container .tel-task-error {
+  color: var(--tel-error);
+  font-size: 11.5px;
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+}
+
+#tel-downloader-progress-bar-container .tel-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+#tel-downloader-progress-bar-container .tel-task-actions:empty {
+  display: none;
+}
+
+#tel-downloader-progress-bar-container .tel-task-actions [data-action="retry"] {
+  background: var(--tel-cta-bg);
+  color: var(--tel-cta-fg);
+  border-color: var(--tel-cta-bg);
+}
+
+#tel-downloader-progress-bar-container .tel-task-actions [data-action="retry"]:hover {
+  background: var(--tel-cta-hi);
+  border-color: var(--tel-cta-hi);
+}
+
+#tel-downloader-progress-bar-container .tel-task-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ==========================================================================
+   WebK Selection Bar Batch "D/L" Button (High-Contrast Editorial CTA)
+   ========================================================================== */
+
+.tel-webk-batch-dl {
+  display: inline-flex !important;
   align-items: center;
   justify-content: center;
   gap: 4px;
   width: auto !important;
-  min-width: 44px;
-  height: 36px;
+  min-width: 46px;
+  height: 32px !important;
   padding: 0 12px !important;
-  margin-inline-end: 6px;
-  border: 1px solid rgba(51, 144, 236, 0.25);
-  border-radius: 10px;
-  background: var(--light-primary-color, rgba(51, 144, 236, 0.1));
-  color: var(--primary-color, #3390ec);
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  text-transform: none;
+  margin-inline-end: 8px;
+  border: 1px solid var(--tel-cta-bg) !important;
+  border-radius: 3px !important;
+  background: var(--tel-cta-bg) !important;
+  color: var(--tel-cta-fg) !important;
+  font: 600 11px/1 var(--tel-font-mono) !important;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
 }
+
 .tel-webk-batch-dl:hover {
-  background: var(--light-filled-primary-color, rgba(51, 144, 236, 0.18));
-  border-color: rgba(51, 144, 236, 0.45);
+  background: var(--tel-cta-hi) !important;
+  border-color: var(--tel-cta-hi) !important;
 }
+
 .tel-webk-batch-dl:active {
-  background: rgba(51, 144, 236, 0.24);
+  opacity: 0.85;
 }
+
 .tel-webk-batch-dl:focus-visible {
-  outline: 2px solid var(--primary-color, #3390ec);
+  outline: 1.5px solid var(--tel-ink);
   outline-offset: 2px;
 }
+
 .tel-webk-batch-dl:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
   pointer-events: none;
 }
-html.night .tel-webk-batch-dl,
-html.theme-dark .tel-webk-batch-dl {
-  border-color: rgba(135, 116, 225, 0.35);
-  background: var(--light-primary-color, rgba(135, 116, 225, 0.16));
-  color: var(--primary-color, #8774e1);
-}
-html.night .tel-webk-batch-dl:hover,
-html.theme-dark .tel-webk-batch-dl:hover {
-  background: var(--light-filled-primary-color, rgba(135, 116, 225, 0.26));
-  border-color: rgba(135, 116, 225, 0.55);
-}
 
-/* WebK bubble context menu "Download" item icon alignment */
+/* ==========================================================================
+   WebK Bubble Context Menu "Download" Item Icon Alignment
+   ========================================================================== */
+
 #bubble-contextmenu .tel-webk-bubble-download,
 .btn-menu.contextmenu .tel-webk-bubble-download {
   display: flex;
   align-items: center;
 }
+
 #bubble-contextmenu .tel-webk-bubble-download .tel-download-icon,
 .btn-menu.contextmenu .tel-webk-bubble-download .tel-download-icon {
   display: inline-flex;
@@ -117,6 +475,7 @@ html.theme-dark .tel-webk-batch-dl:hover {
   flex-shrink: 0;
   margin-inline-end: 1.25rem;
 }
+
 #bubble-contextmenu .tel-webk-bubble-download .tel-download-icon svg,
 .btn-menu.contextmenu .tel-webk-bubble-download .tel-download-icon svg {
   width: 1.15rem;

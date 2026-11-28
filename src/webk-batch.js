@@ -377,7 +377,7 @@
     return null;
   };
 
-  const normalizeDownloadResult = async (result, { signal, mimeType, onProgress }) => {
+  const normalizeDownloadResult = async (result, { signal, mimeType, onProgress, expectedSize }) => {
     if (signal?.aborted) throw createAbortError(signal.reason);
 
     if (result instanceof Blob) {
@@ -398,7 +398,42 @@
       if (!response.ok) {
         throw new Error(`Failed to fetch downloaded media (HTTP ${response.status})`);
       }
-      const blob = await response.blob();
+      const headerLen = Number(response.headers.get("Content-Length"));
+      const knownTotal =
+        Number.isFinite(headerLen) && headerLen > 0
+          ? headerLen
+          : typeof expectedSize === "number" && Number.isFinite(expectedSize) && expectedSize > 0
+            ? expectedSize
+            : null;
+      let blob;
+      if (response.body && typeof response.body.getReader === "function") {
+        const reader = response.body.getReader();
+        const chunks = [];
+        let received = 0;
+        onProgress?.(0, knownTotal);
+        try {
+          while (true) {
+            if (signal?.aborted) throw createAbortError(signal.reason);
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) {
+              chunks.push(value);
+              received += value.byteLength;
+              const liveTotal = knownTotal !== null ? Math.max(knownTotal, received) : null;
+              onProgress?.(received, liveTotal);
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        const resolvedType =
+          response.headers.get("Content-Type")?.split(";")[0].trim() ||
+          mimeType ||
+          "application/octet-stream";
+        blob = new Blob(chunks, { type: resolvedType });
+      } else {
+        blob = await response.blob();
+      }
       if (signal?.aborted) throw createAbortError(signal.reason);
       if (blob.size === 0) throw new Error("Downloaded media is empty");
       onProgress?.(blob.size, blob.size);
@@ -407,10 +442,10 @@
 
     if (result && typeof result === "object") {
       if (result.blob instanceof Blob) {
-        return normalizeDownloadResult(result.blob, { signal, mimeType, onProgress });
+        return normalizeDownloadResult(result.blob, { signal, mimeType, onProgress, expectedSize });
       }
       if (typeof result.url === "string" && result.url.trim()) {
-        return normalizeDownloadResult(result.url, { signal, mimeType, onProgress });
+        return normalizeDownloadResult(result.url, { signal, mimeType, onProgress, expectedSize });
       }
     }
 
@@ -421,43 +456,107 @@
     const { signal, onProgress, mimeType, expectedSize } = options;
     if (signal?.aborted) throw createAbortError(signal.reason);
 
-    const downloadPromise = invokeFn();
-    if (!downloadPromise || typeof downloadPromise.then !== "function") {
-      return normalizeDownloadResult(downloadPromise, { signal, mimeType, onProgress });
+    const validExpected =
+      typeof expectedSize === "number" && Number.isFinite(expectedSize) && expectedSize > 0
+        ? expectedSize
+        : null;
+
+    if (validExpected !== null) {
+      onProgress?.(0, validExpected);
     }
 
+    const downloadPromise = invokeFn();
+    if (!downloadPromise || typeof downloadPromise.then !== "function") {
+      return normalizeDownloadResult(downloadPromise, {
+        signal,
+        mimeType,
+        onProgress,
+        expectedSize: validExpected,
+      });
+    }
+
+    let active = true;
+    let maxDone = 0;
+
     const handleProgress = (details, maybeTotal) => {
-      if (typeof onProgress !== "function") return;
+      if (!active || typeof onProgress !== "function") return;
       let done;
       let total;
       if (details && typeof details === "object") {
-        done = Number(details.done ?? details.offset ?? 0);
-        total = details.total !== undefined && details.total !== null ? Number(details.total) : expectedSize ?? null;
+        done = Number(details.done ?? details.offset ?? details.loaded ?? 0);
+        total =
+          details.total !== undefined && details.total !== null
+            ? Number(details.total)
+            : details.max !== undefined && details.max !== null
+              ? Number(details.max)
+              : validExpected;
       } else {
         done = Number(details ?? 0);
-        total = maybeTotal !== undefined && maybeTotal !== null ? Number(maybeTotal) : expectedSize ?? null;
+        total =
+          maybeTotal !== undefined && maybeTotal !== null
+            ? Number(maybeTotal)
+            : validExpected;
       }
       if (!Number.isFinite(done) || done < 0) done = 0;
-      if (total !== null && (!Number.isFinite(total) || total <= 0)) total = null;
+      if (total !== null && (!Number.isFinite(total) || total <= 0)) total = validExpected;
+      if (done < maxDone) done = maxDone;
+      else maxDone = done;
       onProgress(done, total);
     };
 
+    const targetPromiseFileName =
+      typeof downloadPromise.fileName === "string" && downloadPromise.fileName
+        ? downloadPromise.fileName
+        : null;
+
+    const handleScopedProgress = (details) => {
+      if (!active || !details || typeof details !== "object") return;
+      const evtName = typeof details.fileName === "string" ? details.fileName : null;
+      if (!evtName) return;
+      const currentName =
+        (typeof downloadPromise.fileName === "string" && downloadPromise.fileName) ||
+        targetPromiseFileName;
+      if (currentName && evtName === currentName) {
+        handleProgress(details);
+      }
+    };
+
     const detachProgress = () => {
+      active = false;
       try {
+        if (typeof downloadPromise.removeNotifyListener === "function") {
+          downloadPromise.removeNotifyListener(handleProgress);
+        }
         if (typeof downloadPromise.removeEventListener === "function") {
           downloadPromise.removeEventListener("progress", handleProgress);
         } else if (typeof downloadPromise.off === "function") {
           downloadPromise.off("progress", handleProgress);
+        }
+        if (typeof window.rootScope?.removeEventListener === "function") {
+          window.rootScope.removeEventListener("download_progress", handleScopedProgress);
+        }
+        if (typeof downloadManager?.removeEventListener === "function") {
+          downloadManager.removeEventListener("progress", handleScopedProgress);
         }
       } catch {
         // Ignore cleanup errors.
       }
     };
 
+    // Telegram WebK (tweb) CancellablePromise uses addNotifyListener for live { done, total } progress.
+    if (typeof downloadPromise.addNotifyListener === "function") {
+      downloadPromise.addNotifyListener(handleProgress);
+    }
     if (typeof downloadPromise.addEventListener === "function") {
       downloadPromise.addEventListener("progress", handleProgress);
     } else if (typeof downloadPromise.on === "function") {
       downloadPromise.on("progress", handleProgress);
+    }
+    if (typeof window.rootScope?.addEventListener === "function") {
+      window.rootScope.addEventListener("download_progress", handleScopedProgress);
+    }
+    if (typeof downloadManager?.addEventListener === "function") {
+      downloadManager.addEventListener("progress", handleScopedProgress);
     }
 
     const cancelDownload = () => {
@@ -492,7 +591,12 @@
 
     try {
       const result = await downloadPromise;
-      return await normalizeDownloadResult(result, { signal, mimeType, onProgress });
+      return await normalizeDownloadResult(result, {
+        signal,
+        mimeType,
+        onProgress,
+        expectedSize: validExpected,
+      });
     } catch (error) {
       if (signal?.aborted) {
         throw createAbortError(signal.reason);
@@ -563,6 +667,7 @@
     return bridge.enqueueCustomTask({
       key,
       fileName: initialMediaInfo.fileName,
+      initialTotal: initialMediaInfo.size ?? null,
       executor: async ({ signal, onProgress, setFileName }) => {
         if (signal?.aborted) throw createAbortError(signal.reason);
 
@@ -1062,6 +1167,69 @@
     syncContextMenuObserver();
     ensureSelectionBatchButton();
   }
+
+  const resolveActiveMediaViewerTarget = () => {
+    const viewer = window.appMediaViewer;
+    const candidates = [
+      viewer?.target,
+      viewer?.listLoader?.current,
+      viewer?.currentTarget,
+    ];
+    for (const candidate of candidates) {
+      if (!candidate || typeof candidate !== "object") continue;
+      const mid = normalizeMid(candidate.mid ?? candidate.message?.id);
+      const peerId = normalizePeerId(
+        candidate.peerId ??
+        candidate.message?.peerId ??
+        viewer?.searchContext?.peerId ??
+        resolvePeerId(candidate.element)
+      );
+      if (mid !== null && peerId !== null) {
+        return { peerId, mid, message: candidate.message || null };
+      }
+    }
+    const viewerEl = document.querySelector(".media-viewer-whole");
+    const attrNode = viewerEl?.querySelector("[data-mid]");
+    if (attrNode) {
+      const mid = normalizeMid(attrNode.getAttribute("data-mid"));
+      const peerId = resolvePeerId(attrNode);
+      if (mid !== null && peerId !== null) {
+        return { peerId, mid, message: null };
+      }
+    }
+    return null;
+  };
+
+  const downloadActiveMediaViewer = () => {
+    const target = resolveActiveMediaViewerTarget();
+    if (!target) return false;
+
+    const initialMediaInfo = target.message
+      ? extractDownloadableMedia(target.message, target.peerId, target.mid)
+      : null;
+
+    if (initialMediaInfo) {
+      enqueueWebKMediaTask(target.peerId, target.mid, initialMediaInfo);
+      return true;
+    }
+
+    // Queue immediately so the Downloads card opens on click, then resolve metadata inside executor.
+    enqueueWebKMediaTask(target.peerId, target.mid, {
+      media: null,
+      kind: "document",
+      fileName: sanitizeFileName(`media_${formatPeerTag(target.peerId)}_${formatMidTag(target.mid)}`),
+      mimeType: "",
+      size: null,
+      thumb: undefined,
+    });
+    return true;
+  };
+
+  Object.defineProperty(window, Symbol.for("tel-downloader:webk-fallback"), {
+    configurable: true,
+    enumerable: false,
+    value: Object.freeze({ downloadActiveMediaViewer }),
+  });
 
   logger.info("WebK bubble & batch module initialized.");
 })();
